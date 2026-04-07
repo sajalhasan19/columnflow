@@ -212,6 +212,35 @@ class TestPlotCM(unittest.TestCase):
         self.assertListEqual([t.get_text() for t in fig[0].axes[0].get_xticklabels()], x_labels)
         self.assertListEqual([t.get_text() for t in fig[0].axes[0].get_yticklabels()], y_labels)
 
+    def test_plot_cm_record_style_outputs(self):
+        events = {
+            "dataset_1": ak.Array({
+                "score_sig": [0.8, 0.2, 0.1, 0.7],
+                "score_bkg": [0.1, 0.7, 0.2, 0.1],
+                "score_other": [0.1, 0.1, 0.7, 0.2],
+            }),
+            "dataset_2": ak.Array({
+                "score_sig": [0.2, 0.1, 0.1, 0.3],
+                "score_bkg": [0.7, 0.8, 0.2, 0.4],
+                "score_other": [0.1, 0.1, 0.7, 0.3],
+            }),
+        }
+        expected = np.array([[0.5, 0.0, 0.5], [0.0, 0.75, 0.25]])
+
+        with redirect_stdout(self.text_trap):
+            fig, cm = self.plot_cm(
+                events=events,
+                config_inst=self.config_inst,
+                category_inst=self.category_inst,
+                normalization="row",
+                skip_uncertainties=True,
+            )
+
+        self.assertIsInstance(fig, list)
+        self.assertIsInstance(fig[0], plt.Figure)
+        self.assertTupleEqual(cm.shape, (2, 3))
+        self.assertListEqual(cm.tolist(), expected.tolist())
+
     def test_plot_cm_invalid_normalization(self):
         with self.assertRaises(ValueError), redirect_stdout(self.text_trap):
             self.plot_cm(

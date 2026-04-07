@@ -1423,6 +1423,7 @@ class MLModelMixin(MLModelMixinBase):
                     params["ml_model"],
                     params["analysis_inst"],
                     requested_configs=[params["config_inst"]],
+                    parameters=params["ml_model_settings"],
                 )
         elif not cls.allow_empty_ml_model:
             raise Exception(f"no ml_model configured for {cls.task_family}")

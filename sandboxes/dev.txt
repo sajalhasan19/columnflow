@@ -10,3 +10,4 @@ flake8-quotes~=3.4.0
 pipdeptree~=2.26.0
 pymarkdownlnt~=0.9.29
 uniplot~=0.17.1
+numpy<1.28

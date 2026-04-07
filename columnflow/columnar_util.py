@@ -3137,6 +3137,11 @@ class DaskArrayReader(object):
         #   - add materialized partitions that might overlap with another chunk in a temporary cache
         #   - remove cached partitions eagerly once it becomes clear that no chunk will need it
 
+        # short-circuit chunks without entries to avoid touching partitions, which
+        # can cause issues when parquet files contain zero rows but complex schemas
+        if entry_start == entry_stop:
+            return self.dak_array._meta[0:0]
+
         # fill the chunk -> partitions mapping once
         with self.chunk_to_partitions_lock:
             if not self.chunk_to_partitions:

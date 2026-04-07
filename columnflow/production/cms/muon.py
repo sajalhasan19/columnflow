@@ -173,3 +173,21 @@ muon_trigger_weights = muon_weights.derive(
         "weight_name": "muon_trigger_weight",
     },
 )
+
+
+# custom muon weights for separate id/iso handling in configs
+muon_id_weights = muon_weights.derive(
+    "muon_id_weights",
+    cls_dict={
+        "get_muon_config": (lambda self: MuonSFConfig.new(self.config_inst.x.muon_sf_id_names)),
+        "weight_name": "muon_id_weight",
+    },
+)
+
+muon_iso_weights = muon_weights.derive(
+    "muon_iso_weights",
+    cls_dict={
+        "get_muon_config": (lambda self: MuonSFConfig.new(self.config_inst.x.muon_sf_iso_names)),
+        "weight_name": "muon_iso_weight",
+    },
+)

@@ -194,6 +194,24 @@ electron_trigger_weights = electron_weights.derive(
 )
 
 
+# custom electron weights for separate reco/id handling in configs
+electron_mid_weights = electron_weights.derive(
+    "electron_mid_weights",
+    cls_dict={
+        "get_electron_config": (lambda self: ElectronSFConfig.new(self.config_inst.x.electron_sf_mid_names)),
+        "weight_name": "electron_mid_weight",
+    },
+)
+
+electron_id_weights = electron_weights.derive(
+    "electron_id_weights",
+    cls_dict={
+        "get_electron_config": (lambda self: ElectronSFConfig.new(self.config_inst.x.electron_sf_id_names)),
+        "weight_name": "electron_id_weight",
+    },
+)
+
+
 @producer(
     uses={"Electron.{pt,phi,eta,deltaEtaSC}"},
     produces={"Electron.superclusterEta"},

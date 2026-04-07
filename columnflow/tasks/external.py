@@ -110,6 +110,16 @@ class GetDatasetLFNs(DatasetTask, law.tasks.TransferLocalFile):
             self.logger.info(f"get lfns for dataset key {key} {msg}")
             lfns.extend(get_dataset_lfns(self.dataset_inst, self.global_shift_inst, key))
 
+        expected_lfns = self.dataset_info_inst.n_files
+        if expected_lfns is not None and len(lfns) > expected_lfns:
+            self.logger.info(
+                "limiting lfn list for dataset %s from %d to %d entries",
+                self.dataset_inst.name,
+                len(lfns),
+                expected_lfns,
+            )
+            lfns = lfns[:expected_lfns]
+
         if self.validate and len(lfns) != self.dataset_info_inst.n_files:
             raise ValueError(
                 f"number of obtained lfns ({len(lfns)}) does not match number of files "

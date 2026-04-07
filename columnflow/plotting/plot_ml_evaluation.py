@@ -113,7 +113,10 @@ def plot_cm(
     """
     # defining some useful properties and output shapes
     true_labels = list(events.keys())
-    pred_labels = [s.removeprefix("score_") for s in list(events.values())[0].fields]
+    pred_fields = list(events.values())[0].fields
+    if "score" in pred_fields and "score_signal" in pred_fields:
+        pred_fields = [field for field in pred_fields if field != "score"]
+    pred_labels = [field.removeprefix("score_") for field in pred_fields]
     return_type = np.float32 if sample_weights else np.int32
     mat_shape = (len(true_labels), len(pred_labels))
 
@@ -125,8 +128,10 @@ def plot_cm(
         # looping over the datasets
         for ind, (dataset, pred) in enumerate(events.items()):
             # remove awkward structure to use the numpy logic
-            pred = ak.to_numpy(pred)
-            pred = pred.view(float).reshape((pred.size, len(pred_labels)))
+            pred = np.column_stack([
+                ak.to_numpy(pred[field])
+                for field in pred_fields
+            ])
 
             # create predictions of the model output
             pred = np.argmax(pred, axis=-1)
@@ -149,15 +154,28 @@ def plot_cm(
                 )
 
             row_sums = result.sum(axis=valid.get(normalization))
-            result = result / row_sums[:, np.newaxis] if valid.get(normalization) else result / row_sums
+            if valid.get(normalization):
+                row_sums_nominal = np.array([getattr(value, "nominal", value) for value in row_sums])
+                safe_denominator = np.where(row_sums_nominal == 0, 1, row_sums)[:, np.newaxis]
+                result = result / safe_denominator
+                zero_mask = row_sums_nominal == 0
+                if np.any(zero_mask):
+                    result[zero_mask] = 0
+            else:
+                row_sums_nominal = np.array([getattr(value, "nominal", value) for value in row_sums])
+                safe_denominator = np.where(row_sums_nominal == 0, 1, row_sums)
+                result = result / safe_denominator
+                zero_mask = row_sums_nominal == 0
+                if np.any(zero_mask):
+                    result[:, zero_mask] = 0
 
         return result
 
     def plot_confusion_matrix(
         cm: np.ndarray,
-        colormap: str = "cf_cmap",
+        colormap: str = "Blues",
         cmap_label: str = "Accuracy",
-        digits: int = 3,
+        digits: int = 2,
         x_labels: list[str] | None = None,
         y_labels: list[str] | None = None,
         cms_rlabel: str = "",
@@ -198,12 +216,17 @@ def plot_cm(
 
             return font_size
 
+        def get_colormap(name: str):
+            return cf_colors.get(name, plt.get_cmap(name))
+
         def get_errors(matrix):
             """
             Useful for seperating the error from the data
             """
             if matrix.dtype.name == "object":
-                get_errors_vec = np.vectorize(lambda x: x.get(sci.UP, unc=True))
+                get_errors_vec = np.vectorize(
+                    lambda x: x.get(sci.UP, unc=True) if hasattr(x, "get") else 0,
+                )
                 return get_errors_vec(matrix)
             return np.zeros_like(matrix)
 
@@ -220,59 +243,56 @@ def plot_cm(
 
         # create the plot
         plt.style.use(hep.style.CMS)
-        fig, ax = plt.subplots(dpi=300)
 
         # some useful variables and functions
         n_processes = cm.shape[0]
         n_classes = cm.shape[1]
-        cmap = cf_colors.get(colormap, cf_colors["cf_cmap"])
         x_labels = x_labels if x_labels else [f"out{i}" for i in range(n_classes)]
         y_labels = y_labels if y_labels else true_labels
-        font_ax = 20
-        font_label = 20
+        figsize = (
+            max(7.5, 1.25 * n_classes + 2.5),
+            max(5.5, 0.95 * n_processes + 2.0),
+        )
+        fig, ax = plt.subplots(figsize=figsize, dpi=220)
+        cmap = get_colormap(colormap)
+        font_ax = 15
+        font_label = 12 if max(n_classes, n_processes) <= 6 else 10
         font_text = calculate_font_size()
 
         # get values and (if available) their uncertenties
         values = cm.astype(np.float32)
         uncs = get_errors(cm)
 
-        # remove Major ticks and edit minor ticks
-        minor_tick_length = max(int(120 / n_classes), 12) / 2
-        minor_tick_width = max(6 / n_classes, 0.6)
         xtick_marks = np.arange(n_classes)
         ytick_marks = np.arange(n_processes)
 
         # plot the data
-        im = ax.imshow(values, interpolation="nearest", cmap=cmap)
+        im = ax.imshow(values, interpolation="nearest", cmap=cmap, aspect="auto")
 
         # plot settings
-        thresh = values.max() / 2.
+        thresh = values.max() / 2.0 if values.size else 0.0
         ax.tick_params(axis="both", which="major", bottom=False, top=False, left=False, right=False)
-        ax.tick_params(
-            axis="both",
-            which="minor",
-            bottom=True,
-            top=True,
-            left=True,
-            right=True,
-            length=minor_tick_length,
-            width=minor_tick_width,
-        )
-        ax.set_xticks(xtick_marks + 0.5, minor=True)
-        ax.set_yticks(ytick_marks + 0.5, minor=True)
         ax.set_xticks(xtick_marks)
-        ax.set_xticklabels(x_labels, rotation=0, fontsize=font_label)
+        ax.set_xticklabels(x_labels, rotation=30, ha="right", rotation_mode="anchor", fontsize=font_label)
         ax.set_yticks(ytick_marks)
         ax.set_yticklabels(y_labels, fontsize=font_label)
-        ax.set_xlabel("Predicted process", loc="right", labelpad=10, fontsize=font_ax)
-        ax.set_ylabel("True process", loc="top", labelpad=15, fontsize=font_ax)
+        ax.set_xlabel("Predicted process", labelpad=10, fontsize=font_ax)
+        ax.set_ylabel("True process", labelpad=10, fontsize=font_ax)
+
+        # draw clean cell borders
+        ax.set_xticks(np.arange(-0.5, n_classes, 1), minor=True)
+        ax.set_yticks(np.arange(-0.5, n_processes, 1), minor=True)
+        ax.grid(which="minor", color="white", linestyle="-", linewidth=1.2)
+        ax.tick_params(which="minor", bottom=False, left=False)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
 
         # adding a color bar on a new axis and adjusting its values
         divider = make_axes_locatable(ax)
-        cax = divider.append_axes("right", size="5%", pad=0.10)
+        cax = divider.append_axes("right", size="4.5%", pad=0.12)
         colorbar = fig.colorbar(im, cax=cax)
         colorbar.set_label(label=cmap_label, fontsize=font_ax)
-        colorbar.ax.tick_params(labelsize=font_ax - 5)
+        colorbar.ax.tick_params(labelsize=font_ax - 3)
         im.set_clim(0, max(1, values.max()))
 
         # add Matrix Elemtns
@@ -285,7 +305,7 @@ def plot_cm(
                     fontdict={"size": font_text},
                     horizontalalignment="center",
                     verticalalignment="center",
-                    color="white" if values[i, j] < thresh else "black",
+                    color="white" if values[i, j] > thresh else "#1f1f1f",
                 )
 
         # final touches
@@ -293,7 +313,7 @@ def plot_cm(
             cms_label_kwargs = get_cms_label(ax=ax, llabel=cms_llabel)
             cms_label_kwargs["rlabel"] = cms_rlabel
             hep.cms.label(**cms_label_kwargs)
-        plt.tight_layout()
+        fig.tight_layout()
 
         return fig
 
@@ -301,7 +321,7 @@ def plot_cm(
 
     fig = plot_confusion_matrix(
         cm,
-        x_labels=x_labels,
+        x_labels=x_labels or pred_labels,
         y_labels=y_labels,
         cms_llabel=cms_llabel,
         cms_rlabel=cms_rlabel,

@@ -899,6 +899,8 @@ class PlotMLResultsBase(
     that returns a dict with the chosen events.
     """
     sandbox = dev_sandbox("bash::$CF_BASE/sandboxes/venv_columnar.sh")
+    # allow branch outputs in category-specific directories
+    output_collection_cls = law.NestedSiblingFileCollection
 
     plot_function = PlotBase.plot_function.copy(
         default="columnflow.plotting.plot_ml_evaluation.plot_ml_evaluation",

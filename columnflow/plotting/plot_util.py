@@ -34,7 +34,7 @@ logger = law.logger.get_logger(__name__)
 label_options = {
     "wip": "Work in progress",
     "pre": "Preliminary",
-    "pw": "Private work (CMS data/simulation)",
+    "pw": "Private work (CMS simulation)",
     "pwip": "Private work in progress (CMS)",
     "sim": "Simulation",
     "simwip": "Simulation work in progress",
